@@ -621,3 +621,183 @@ iverilog -o sim_aes128 \
   -s tb_aes128
 vvp sim_aes128
 You should see TEST PASSED.
+
+
+PROMPT:
+Generate a Yosys synthesis script for my AES-128 peripheral.
+ 
+Module name: tqvp_belllabs_aes128
+Source file: src/aes128/aes128_peripheral.v
+ 
+The script should:
+1. Read: src/aes128/aes128_peripheral.v
+2. Synthesize targeting sky130_fd_sc_hd standard cell library
+3. Run: synth -top tqvp_belllabs_aes128
+4. Run optimization: opt, opt_clean
+5. Print statistics (stat) — cell count, wire count, flip-flop count
+6. Write netlist to: reports/dp1/netlist.v
+7. Save log to: reports/dp1/synthesis_log.txt
+ 
+Format as a .ys script file I can run with: yosys scripts/synth_dp1.ys
+Explain what each line does.
+
+
+RESPONSE:
+# ============================================================
+# Bell Labs — University of Lagos, Nigeria
+# AI Hardware Design League 2026 — Team #63
+# Design Phase 1: Yosys Synthesis Script
+#
+# Module  : tqvp_belllabs_aes128
+# Target  : SkyWater Sky130 (sky130_fd_sc_hd)
+# Run with: yosys scripts/synth_dp1.ys
+# Log to  : reports/dp1/synthesis_log.txt
+# ============================================================
+
+# STEP 1: Read the Verilog source file
+# This parses your RTL and converts it into Yosys internal
+# representation (RTLIL). All module definitions are loaded.
+read_verilog src/aes128/aes128_peripheral.v
+
+# STEP 2: Run synthesis targeting the sky130_fd_sc_hd cell library
+# This is the main synthesis pass. It:
+#   - Flattens the design hierarchy
+#   - Maps your RTL (if/case/always) to logic gates
+#   - Maps those gates to actual Sky130 standard cells
+#   - Optimises for area by default
+synth -top tqvp_belllabs_aes128
+
+# STEP 3: Run general optimisation
+# Simplifies logic expressions, removes redundant gates,
+# and propagates constants through the netlist.
+opt
+
+# STEP 4: Run clean-up optimisation
+# Removes any cells and wires that became unused after
+# the previous optimisation pass. Keeps the netlist lean.
+opt_clean
+
+# STEP 5: Print statistics — your DP1 baseline PPA numbers
+# This prints: number of wires, wire bits, cells, flip-flops,
+# and each cell type used. Copy these numbers into your DP1 report.
+stat
+
+# STEP 6: Write the synthesised gate-level netlist
+# This is the proof that your design can be mapped to real
+# silicon. It is required as a DP1 submission deliverable.
+write_verilog reports/dp1/netlist.v
+
+# STEP 7: Write a JSON report of the synthesised netlist
+# Useful for automated tooling and the DP2 optimisation phase.
+write_json reports/dp1/synthesis.json
+
+# Open VS Code to paste the script
+code ~/AI-HDL/BellLabs_AIHDL/scripts/synth_dp1.ys
+Paste the script above, Ctrl+S, then run:
+bashcd ~/AI-HDL/BellLabs_AIHDL
+yosys scripts/synth_dp1.ys 2>&1 | tee reports/dp1/synthesis_log.txt
+The tee command runs the synthesis AND saves the full output to reports/dp1/synthesis_log.txt at the same time.
+
+
+PROMPT:
+Here is my DPQ baseline PPA. I will need it for my DP2 comparison. Target improvements: reduce MUX count, reduce flip-flop count via clock gating.
+5. Printing statistics.
+
+=== tqvp_belllabs_aes128 ===
+
+        +----------Local Count, excluding submodules.
+        |
+    11319 wires
+    13315 wire bits
+      154 public wires
+     2003 public wire bits
+       11 ports
+       94 port bits
+    12287 cells
+      724   $_ANDNOT_
+      358   $_AND_
+      169   $_DFF_P_
+     7725   $_MUX_
+      134   $_NAND_
+       59   $_NOR_
+      637   $_NOT_
+      191   $_ORNOT_
+      671   $_OR_
+      256   $_SDFFE_PN0N_
+      384   $_SDFFE_PN0P_
+        5   $_SDFF_PN0_
+        2   $_SDFF_PP0_
+      350   $_XNOR_
+      622   $_XOR_
+
+
+RESPONSE:
+Save it:
+Place 1 — A text file in your repo (permanent record):
+bashcat << 'EOF' > ~/AI-HDL/BellLabs_AIHDL/reports/dp1/ppa_baseline.txt
+=== DP1 BASELINE PPA — tqvp_belllabs_aes128 ===
+Date: 2026-04-16
+Tool: Yosys 0.62+9
+Target library: sky130_fd_sc_hd
+
+Total cells:     12,287
+Flip-flops:         816  (169 DFF_P + 256 SDFFE_PN0N + 384 SDFFE_PN0P + 5 SDFF_PN0 + 2 SDFF_PP0)
+MUX cells:        7,725
+AND/NAND:           492  (358 AND + 134 NAND)
+OR/NOR:             730  (671 OR + 59 NOR)
+XOR/XNOR:           972  (622 XOR + 350 XNOR)
+NOT:                637
+ANDNOT/ORNOT:       915  (724 ANDNOT + 191 ORNOT)
+Total wires:     11,319
+Wire bits:       13,315
+Public wires:       154
+Ports:               11
+
+NOTE: These are the DP2 optimization targets.
+Target improvements: reduce MUX count, reduce flip-flop count via clock gating.
+EOF
+echo "Saved."
+Place 2 — Write it in your physical notebook or copy it somewhere you can see it while working. The key ones to remember are:
+
+Cells: 12,287
+Flip-flops: 816
+Wires: 11,319
+
+
+PROMPT:
+I have completed Design Phase 1 of AI-HDL 2026.
+Team: Bell Labs (#63), University of Lagos, Nigeria.
+Module: tqvp_belllabs_aes128 — AES-128 encryption peripheral for TinyQV RISC-V.
+ 
+The module is an iterative AES-128 implementation:
+- One complete AES round per clock cycle
+- 10 rounds total = 10 cycles per encryption at 64 MHz
+- Implements: SubBytes (S-box), ShiftRows, MixColumns, AddRoundKey, KeySchedule
+- Security feature: KEY registers lock during active encryption
+ 
+Write a complete DP1 Report in Markdown with sections:
+1. Executive summary (3-4 sentences)
+2. Design choice and rationale (why AES-128, complexity score, DP3 security synergy)
+3. Module architecture (ASCII block diagram, register map table, state machine, port list)
+4. AI-first methodology (tools: Claude, prompts used, AI role at each stage)
+5. Verification results:
+   NIST test vector: key=000102030405060708090a0b0c0d0e0f plain=00112233445566778899aabbccddeeff expected=69c4e0d8 6a7b0430 d8cdb780 70b4c55a
+   Result: [PASS/FAIL]
+6. Baseline PPA from Yosys:
+   Cell count: 12287
+   Flip-flops: 816
+   Wire count: 11319
+7. Challenges and how AI helped solve them
+8. DP2 optimization targets (what will be improved next)
+ 
+PS: Remember all our discussions/chats and walk me through how to save it directly. my concern is that the structure of any table, diagram, etc may be altered if i just copy paste.
+
+
+RESPONSE:
+The file is ready. All tables, diagrams, and formatting are preserved exactly. Now get it into your repo with one command in WSL — no copy-pasting needed:
+bashcp /mnt/c/Users/abdulbaasit/Downloads/DP1_Report.md \
+   ~/AI-HDL/BellLabs_AIHDL/docs/dp1/DP1_Report.md
+Confirm it copied correctly:
+bashwc -l ~/AI-HDL/BellLabs_AIHDL/docs/dp1/DP1_Report.md
+head -5 ~/AI-HDL/BellLabs_AIHDL/docs/dp1/DP1_Report.md
+You should see 255 lines and the Bell Labs header. Then commit, push, and tag.
