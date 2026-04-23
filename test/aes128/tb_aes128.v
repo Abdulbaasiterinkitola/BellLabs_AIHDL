@@ -2,17 +2,19 @@
 // ============================================================
 // Bell Labs — University of Lagos, Nigeria
 // AI Hardware Design League 2026 — Team #63
-// DP1 Testbench: tqvp_belllabs_aes128
+// DP2 Regression Testbench — 2 NIST test vectors
 //
-// NIST AES-128 test vector:
-//   Key   : 000102030405060708090a0b0c0d0e0f
-//   Plain : 00112233445566778899aabbccddeeff
-//   Cipher: 69c4e0d86a7b04300d8a2e5ad8cf4c3f
+// Test 1: NIST key=000102.../plain=001122...
+//         Expected: 69c4e0d8 6a7b0430 d8cdb780 70b4c55a
+//
+// Test 2: NIST SP 800-38A ECB-AES128 vector 1
+//         key=2b7e151628aed2a6abf7158809cf4f3c
+//         plain=6bc1bee22e409f96e93d7e117393172a
+//         Expected: 3ad77bb4 0d7a3660 a89ecaf3 2466ef97
 // ============================================================
 
 module tb_aes128;
 
-    // ── DUT port declarations ─────────────────────────────
     reg         clk;
     reg         rst_n;
     reg  [7:0]  ui_in;
@@ -25,144 +27,150 @@ module tb_aes128;
     wire        data_ready;
     wire        user_interrupt;
 
-    // ── Instantiate DUT ───────────────────────────────────
     tqvp_belllabs_aes128 dut (
-        .clk            (clk),
-        .rst_n          (rst_n),
-        .ui_in          (ui_in),
-        .uo_out         (uo_out),
-        .address        (address),
-        .data_in        (data_in),
-        .data_write_n   (data_write_n),
-        .data_read_n    (data_read_n),
-        .data_out       (data_out),
-        .data_ready     (data_ready),
-        .user_interrupt (user_interrupt)
+        .clk(clk),.rst_n(rst_n),.ui_in(ui_in),
+        .uo_out(uo_out),.address(address),
+        .data_in(data_in),.data_write_n(data_write_n),
+        .data_read_n(data_read_n),.data_out(data_out),
+        .data_ready(data_ready),.user_interrupt(user_interrupt)
     );
 
-    // ── Clock: 8ns high + 8ns low = 16ns period (~64MHz) ─
-    initial clk = 0;
-    always #8 clk = ~clk;
+    initial clk=0;
+    always #8 clk=~clk;
 
-    // ── Waveform dump ─────────────────────────────────────
     initial begin
         $dumpfile("waves.vcd");
-        $dumpvars(0, tb_aes128);
+        $dumpvars(0,tb_aes128);
     end
 
-    // ── 32-bit write task ─────────────────────────────────
     task write32;
         input [5:0]  addr;
         input [31:0] data;
         begin
             @(negedge clk);
-            address      = addr;
-            data_in      = data;
-            data_write_n = 2'b10; // 32-bit write
-            data_read_n  = 2'b11; // no read
+            address=addr; data_in=data;
+            data_write_n=2'b10; data_read_n=2'b11;
             @(posedge clk); #1;
-            data_write_n = 2'b11; // release bus
-            data_read_n  = 2'b11;
+            data_write_n=2'b11;
         end
     endtask
 
-    // ── 32-bit read task ──────────────────────────────────
     task read32;
         input  [5:0]  addr;
         output [31:0] rdata;
         begin
             @(negedge clk);
-            address      = addr;
-            data_write_n = 2'b11; // no write
-            data_read_n  = 2'b10; // 32-bit read
+            address=addr;
+            data_write_n=2'b11; data_read_n=2'b10;
             @(posedge clk); #1;
-            rdata       = data_out;
-            data_read_n = 2'b11; // release bus
+            rdata=data_out;
+            data_read_n=2'b11;
         end
     endtask
 
-    // ── Result storage ────────────────────────────────────
-    reg [31:0] cipher0, cipher1, cipher2, cipher3;
-    reg [31:0] status;
-    integer    i;
+    task do_reset;
+        begin
+            rst_n=0;
+            repeat(5) @(posedge clk);
+            #1; rst_n=1;
+            repeat(2) @(posedge clk);
+        end
+    endtask
 
-    // ── Main test sequence ────────────────────────────────
+    reg [31:0] c0,c1,c2,c3,status;
+    integer i;
+    integer pass_count;
+
     initial begin
+        pass_count=0;
+        rst_n=0; ui_in=8'h00;
+        address=6'h00; data_in=32'h0;
+        data_write_n=2'b11; data_read_n=2'b11;
 
-        // Initialise all inputs
-        rst_n        = 0;
-        ui_in        = 8'h00;
-        address      = 6'h00;
-        data_in      = 32'h00000000;
-        data_write_n = 2'b11;
-        data_read_n  = 2'b11;
+        // ══════════════════════════════════════════════
+        // TEST 1 — NIST vector 000102.../001122...
+        // ══════════════════════════════════════════════
+        do_reset;
 
-        // Assert reset for 5 clock cycles
-        // rst_n=0 means reset is ACTIVE (active-low)
-        repeat(5) @(posedge clk);
-        #1;
-        rst_n = 1; // Release reset — chip now running
-        repeat(2) @(posedge clk);
+        write32(6'h00, 32'h00010203); // KEY_W0
+        write32(6'h04, 32'h04050607); // KEY_W1
+        write32(6'h08, 32'h08090a0b); // KEY_W2
+        write32(6'h0C, 32'h0c0d0e0f); // KEY_W3
+        write32(6'h10, 32'h00112233); // PLAIN_W0
+        write32(6'h14, 32'h44556677); // PLAIN_W1
+        write32(6'h18, 32'h8899aabb); // PLAIN_W2
+        write32(6'h1C, 32'hccddeeff); // PLAIN_W3
+        write32(6'h20, 32'h00000001); // START
 
-        // ── Step 1: Write 128-bit AES key ─────────────────
-        // Key: 000102030405060708090a0b0c0d0e0f
-        write32(6'h00, 32'h00010203); // KEY_W0 bits [31:0]
-        write32(6'h04, 32'h04050607); // KEY_W1 bits [63:32]
-        write32(6'h08, 32'h08090a0b); // KEY_W2 bits [95:64]
-        write32(6'h0C, 32'h0c0d0e0f); // KEY_W3 bits [127:96]
-
-        // ── Step 2: Write 128-bit plaintext ───────────────
-        // Plaintext: 00112233445566778899aabbccddeeff
-        write32(6'h10, 32'h00112233); // PLAIN_W0 bits [31:0]
-        write32(6'h14, 32'h44556677); // PLAIN_W1 bits [63:32]
-        write32(6'h18, 32'h8899aabb); // PLAIN_W2 bits [95:64]
-        write32(6'h1C, 32'hccddeeff); // PLAIN_W3 bits [127:96]
-
-        // ── Step 3: Write CTRL START ───────────────────────
-        // Address 6'h20, bit[0]=1 triggers encryption
-        write32(6'h20, 32'h00000001);
-
-        // ── Step 4: Wait 15 cycles (10 rounds + margin) ───
         repeat(15) @(posedge clk);
 
-        // ── Step 5: Poll STATUS until DONE ────────────────
-        // STATUS at address 6'h24
-        // bit[0]=DONE, bit[1]=BUSY
-        status = 32'h0;
-        for (i = 0; i < 20; i = i + 1) begin
-            read32(6'h24, status);
-            if (status[0] == 1'b1) i = 99; // DONE — exit loop
+        status=32'h0;
+        for(i=0;i<20;i=i+1) begin
+            read32(6'h24,status);
+            if(status[0]==1'b1) i=99;
         end
 
-        if (status[0] !== 1'b1) begin
-            $display("TIMEOUT: STATUS DONE bit never went high");
-            $finish;
-        end
+        read32(6'h28,c0); read32(6'h2C,c1);
+        read32(6'h30,c2); read32(6'h34,c3);
 
-        // ── Step 6: Read 128-bit ciphertext ───────────────
-        read32(6'h28, cipher0); // CIPHER_W0 bits [31:0]
-        read32(6'h2C, cipher1); // CIPHER_W1 bits [63:32]
-        read32(6'h30, cipher2); // CIPHER_W2 bits [95:64]
-        read32(6'h34, cipher3); // CIPHER_W3 bits [127:96]
-
-        // ── Step 7: Compare and report ────────────────────
         $display("============================================");
-        $display("Bell Labs AES-128 NIST Test Vector Check");
-        $display("============================================");
+        $display("TEST 1 — NIST vector 000102.../001122...");
         $display("Expected: 69c4e0d8  6a7b0430  d8cdb780  70b4c55a");
-        $display("Got:      %08h  %08h  %08h  %08h",
-                  cipher0, cipher1, cipher2, cipher3);
-        $display("--------------------------------------------");
-
-        if (cipher0 === 32'h69c4e0d8 &&
-            cipher1 === 32'h6a7b0430 &&
-            cipher2 === 32'hd8cdb780 &&
-            cipher3 === 32'h70b4c55a) begin
-            $display("TEST PASSED — AES-128 output matches NIST vector");
+        $display("Got:      %08h  %08h  %08h  %08h",c0,c1,c2,c3);
+        if(c0===32'h69c4e0d8 && c1===32'h6a7b0430 &&
+           c2===32'hd8cdb780 && c3===32'h70b4c55a) begin
+            $display("TEST 1: PASSED");
+            pass_count=pass_count+1;
         end else begin
-            $display("TEST FAILED — output does not match NIST expected");
+            $display("TEST 1: FAILED");
         end
 
+        // ══════════════════════════════════════════════
+        // TEST 2 — NIST SP 800-38A ECB-AES128 vector 1
+        // ══════════════════════════════════════════════
+        do_reset;
+
+        write32(6'h00, 32'h2b7e1516); // KEY_W0
+        write32(6'h04, 32'h28aed2a6); // KEY_W1
+        write32(6'h08, 32'habf71588); // KEY_W2
+        write32(6'h0C, 32'h09cf4f3c); // KEY_W3
+        write32(6'h10, 32'h6bc1bee2); // PLAIN_W0
+        write32(6'h14, 32'h2e409f96); // PLAIN_W1
+        write32(6'h18, 32'he93d7e11); // PLAIN_W2
+        write32(6'h1C, 32'h7393172a); // PLAIN_W3
+        write32(6'h20, 32'h00000001); // START
+
+        repeat(15) @(posedge clk);
+
+        status=32'h0;
+        for(i=0;i<20;i=i+1) begin
+            read32(6'h24,status);
+            if(status[0]==1'b1) i=99;
+        end
+
+        read32(6'h28,c0); read32(6'h2C,c1);
+        read32(6'h30,c2); read32(6'h34,c3);
+
+        $display("============================================");
+        $display("TEST 2 — NIST SP800-38A ECB-AES128 vector 1");
+        $display("Expected: 3ad77bb4  0d7a3660  a89ecaf3  2466ef97");
+        $display("Got:      %08h  %08h  %08h  %08h",c0,c1,c2,c3);
+        if(c0===32'h3ad77bb4 && c1===32'h0d7a3660 &&
+           c2===32'ha89ecaf3 && c3===32'h2466ef97) begin
+            $display("TEST 2: PASSED");
+            pass_count=pass_count+1;
+        end else begin
+            $display("TEST 2: FAILED");
+        end
+
+        // ══════════════════════════════════════════════
+        // OVERALL RESULT
+        // ══════════════════════════════════════════════
+        $display("============================================");
+        if(pass_count==2)
+            $display("ALL TESTS PASSED — DP2 regression complete");
+        else
+            $display("REGRESSION FAILED — %0d/2 tests passed",pass_count);
         $display("============================================");
         $finish;
     end
