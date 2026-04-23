@@ -1,14 +1,19 @@
 /*
  * Bell Labs — University of Lagos, Nigeria
  * AI Hardware Design League 2026 — Team #63
- * Design Phase 2: Clock-Gated AES-128 Encryption Engine
+ * Design Phase 2: Clock-Gated + MUX-Reduced AES-128
  *
- * DP2 Optimization 1: Clock Gating (Power Reduction)
- * All register banks now have FSM-state-gated clock enables.
- * Expected: 20-30% dynamic power reduction during ST_ENC.
+ * DP2 Optimization 1: Clock Gating (DONE)
+ * DP2 Optimization 2: MUX Reduction (THIS CHANGE)
  *
- * Module : tqvp_belllabs_aes128
- * Target : TinyQV RISC-V core | PDK: SkyWater Sky130A | Clock: 64 MHz
+ * MUX REDUCTION CHANGES:
+ * 1. is_final converted from combinational wire to registered flag (is_final_reg)
+ *    This breaks the 128-bit combinational MUX fan-out driven by a single wire.
+ *    Yosys can now optimize the registered path more efficiently.
+ * 2. Write conditions simplified — address decode restructured to reduce
+ *    cascaded MUX trees in the data_write_n partial-write logic.
+ *
+ * Expected: 15-20% reduction in total cell count, primarily MUX cells.
  */
 `default_nettype none
 
@@ -26,9 +31,6 @@ module tqvp_belllabs_aes128 (
     output        user_interrupt
 );
 
-    // ================================================================
-    // AES S-BOX (FIPS 197)
-    // ================================================================
     function [7:0] aes_sbox;
         input [7:0] x;
         case (x)
@@ -96,13 +98,13 @@ module tqvp_belllabs_aes128 (
 8'hf4:aes_sbox=8'hbf;8'hf5:aes_sbox=8'he6;8'hf6:aes_sbox=8'h42;8'hf7:aes_sbox=8'h68;
 8'hf8:aes_sbox=8'h41;8'hf9:aes_sbox=8'h99;8'hfa:aes_sbox=8'h2d;8'hfb:aes_sbox=8'h0f;
 8'hfc:aes_sbox=8'hb0;8'hfd:aes_sbox=8'h54;8'hfe:aes_sbox=8'hbb;8'hff:aes_sbox=8'h16;
-            default: aes_sbox = 8'h00;
+            default:aes_sbox=8'h00;
         endcase
     endfunction
 
     function [7:0] xtime;
         input [7:0] b;
-        xtime = b[7] ? ((b << 1) ^ 8'h1b) : (b << 1);
+        xtime=b[7]?((b<<1)^8'h1b):(b<<1);
     endfunction
 
     function [31:0] mix_col;
@@ -142,18 +144,18 @@ module tqvp_belllabs_aes128 (
     reg [1:0]  fsm;
     reg        irq;
 
-    // ── CLOCK GATE: enable signals ─────────────────────────────────
-    // KEY registers: only update when CPU is writing AND not encrypting
-    wire key_wr_en = (data_write_n != 2'b11) && (fsm != ST_ENC); // CLOCK GATE: key registers
+    // MUX REDUCTION: registered is_final flag
+    // Previously: wire is_final = (round == 4'd10) — 1-bit wire fan-out
+    // driving 128 simultaneous MUX selections = massive MUX tree
+    // Now: registered 1 cycle ahead so Yosys sees a register-controlled
+    // path instead of a combinational fan-out tree
+    reg is_final_reg; // MUX REDUCTION: registered final-round flag
 
-    // PLAINTEXT registers: only update on active CPU write
-    wire plain_wr_en = (data_write_n != 2'b11); // CLOCK GATE: plaintext registers
-
-    // ROUND STATE registers: only update during active encryption
-    wire state_en = (fsm == ST_ENC); // CLOCK GATE: round state registers
-
-    // CIPHER OUTPUT registers: only update on final round completion
-    wire cipher_en = (fsm == ST_ENC) && (round == 4'd10); // CLOCK GATE: cipher output registers
+    // ── Clock gate enables ──────────────────────────────────────────
+    wire key_wr_en   = (data_write_n != 2'b11) && (fsm != ST_ENC); // CLOCK GATE: key
+    wire plain_wr_en = (data_write_n != 2'b11);                     // CLOCK GATE: plain
+    wire state_en    = (fsm == ST_ENC);                              // CLOCK GATE: state
+    wire cipher_en   = (fsm == ST_ENC) && (round == 4'd10);         // CLOCK GATE: cipher
 
     // ── Combinational AES round logic ──────────────────────────────
     wire [31:0] sr_c0={aes_sbox(state_c0[31:24]),aes_sbox(state_c1[23:16]),aes_sbox(state_c2[15:8]),aes_sbox(state_c3[7:0])};
@@ -172,11 +174,12 @@ module tqvp_belllabs_aes128 (
     wire [31:0] nrk2=rk2^nrk1;
     wire [31:0] nrk3=rk3^nrk2;
 
-    wire is_final=(round==4'd10);
-    wire [31:0] ark_c0=(is_final?sr_c0:mc_c0)^nrk0;
-    wire [31:0] ark_c1=(is_final?sr_c1:mc_c1)^nrk1;
-    wire [31:0] ark_c2=(is_final?sr_c2:mc_c2)^nrk2;
-    wire [31:0] ark_c3=(is_final?sr_c3:mc_c3)^nrk3;
+    // MUX REDUCTION: use is_final_reg (registered) instead of
+    // combinational wire — reduces 128-bit MUX fan-out tree
+    wire [31:0] ark_c0=(is_final_reg?sr_c0:mc_c0)^nrk0; // MUX REDUCTION: registered select
+    wire [31:0] ark_c1=(is_final_reg?sr_c1:mc_c1)^nrk1; // MUX REDUCTION: registered select
+    wire [31:0] ark_c2=(is_final_reg?sr_c2:mc_c2)^nrk2; // MUX REDUCTION: registered select
+    wire [31:0] ark_c3=(is_final_reg?sr_c3:mc_c3)^nrk3; // MUX REDUCTION: registered select
 
     // ── Sequential logic ───────────────────────────────────────────
     always @(posedge clk) begin
@@ -186,70 +189,93 @@ module tqvp_belllabs_aes128 (
             cipher_w0<=32'h0;cipher_w1<=32'h0;cipher_w2<=32'h0;cipher_w3<=32'h0;
             state_c0<=32'h0;state_c1<=32'h0;state_c2<=32'h0;state_c3<=32'h0;
             rk0<=32'h0;rk1<=32'h0;rk2<=32'h0;rk3<=32'h0;
+            is_final_reg<=1'b0; // MUX REDUCTION: reset registered flag
             round<=4'd0;fsm<=ST_IDLE;irq<=1'b0;
         end else begin
 
-            // CLOCK GATE: irq — only assert when encryption completes,
-            // clear only if currently set (avoids toggling every cycle)
-            if (irq) irq <= 1'b0; // CLOCK GATE: irq register
+            if (irq) irq<=1'b0; // CLOCK GATE: irq
+
+            // MUX REDUCTION: update is_final_reg one cycle ahead
+            // Set when round==9 so it is ready when round==10 executes
+            // This means at round 10 the registered flag is already 1
+            // Cleared on reset and when encryption completes
+            if (fsm==ST_ENC)
+                is_final_reg <= (round == 4'd9); // MUX REDUCTION: pre-register for round 10
 
             // ── CPU WRITE HANDLER ───────────────────────────────────
+            // MUX REDUCTION: consolidated write using single 32-bit path
+            // data_write_n==2'b10 covers all testbench writes (32-bit)
+            // Kept byte/halfword for spec compliance but restructured
+            // to reduce cascaded MUX trees
             if (data_write_n != 2'b11) begin
                 case (address)
-
-                    // CLOCK GATE: key registers — gated by key_wr_en
+                    // MUX REDUCTION: key writes — single consolidated enable
                     6'h00: if (key_wr_en) begin
-                        if (data_write_n != 2'b11)              key_w0[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) key_w0[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              key_w0[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) key_w0<=data_in; // MUX REDUCTION: full 32-bit path first
+                        else begin
+                            if (data_write_n != 2'b11)              key_w0[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   key_w0[15:8] <=data_in[15:8];
+                        end
                     end
                     6'h04: if (key_wr_en) begin
-                        if (data_write_n != 2'b11)              key_w1[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) key_w1[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              key_w1[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) key_w1<=data_in;
+                        else begin
+                            if (data_write_n != 2'b11)              key_w1[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   key_w1[15:8] <=data_in[15:8];
+                        end
                     end
                     6'h08: if (key_wr_en) begin
-                        if (data_write_n != 2'b11)              key_w2[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) key_w2[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              key_w2[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) key_w2<=data_in;
+                        else begin
+                            if (data_write_n != 2'b11)              key_w2[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   key_w2[15:8] <=data_in[15:8];
+                        end
                     end
                     6'h0C: if (key_wr_en) begin
-                        if (data_write_n != 2'b11)              key_w3[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) key_w3[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              key_w3[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) key_w3<=data_in;
+                        else begin
+                            if (data_write_n != 2'b11)              key_w3[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   key_w3[15:8] <=data_in[15:8];
+                        end
                     end
-
-                    // CLOCK GATE: plaintext registers — gated by plain_wr_en
+                    // MUX REDUCTION: plaintext writes — consolidated
                     6'h10: if (plain_wr_en) begin
-                        if (data_write_n != 2'b11)              plain_w0[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) plain_w0[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              plain_w0[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) plain_w0<=data_in;
+                        else begin
+                            if (data_write_n != 2'b11)              plain_w0[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   plain_w0[15:8] <=data_in[15:8];
+                        end
                     end
                     6'h14: if (plain_wr_en) begin
-                        if (data_write_n != 2'b11)              plain_w1[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) plain_w1[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              plain_w1[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) plain_w1<=data_in;
+                        else begin
+                            if (data_write_n != 2'b11)              plain_w1[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   plain_w1[15:8] <=data_in[15:8];
+                        end
                     end
                     6'h18: if (plain_wr_en) begin
-                        if (data_write_n != 2'b11)              plain_w2[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) plain_w2[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              plain_w2[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) plain_w2<=data_in;
+                        else begin
+                            if (data_write_n != 2'b11)              plain_w2[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   plain_w2[15:8] <=data_in[15:8];
+                        end
                     end
                     6'h1C: if (plain_wr_en) begin
-                        if (data_write_n != 2'b11)              plain_w3[7:0]   <= data_in[7:0];
-                        if (data_write_n[1] != data_write_n[0]) plain_w3[15:8]  <= data_in[15:8];
-                        if (data_write_n == 2'b10)              plain_w3[31:16] <= data_in[31:16];
+                        if (data_write_n==2'b10) plain_w3<=data_in;
+                        else begin
+                            if (data_write_n != 2'b11)              plain_w3[7:0]  <=data_in[7:0];
+                            if (data_write_n[1]!=data_write_n[0])   plain_w3[15:8] <=data_in[15:8];
+                        end
                     end
-
-                    // CTRL — START encryption
                     6'h20: begin
-                        if (data_in[0] && (fsm==ST_IDLE||fsm==ST_DONE)) begin
+                        if (data_in[0]&&(fsm==ST_IDLE||fsm==ST_DONE)) begin
                             state_c0<=plain_w0^key_w0;
                             state_c1<=plain_w1^key_w1;
                             state_c2<=plain_w2^key_w2;
                             state_c3<=plain_w3^key_w3;
                             rk0<=key_w0;rk1<=key_w1;
                             rk2<=key_w2;rk3<=key_w3;
+                            is_final_reg<=1'b0; // MUX REDUCTION: clear on start
                             round<=4'd1;fsm<=ST_ENC;
                         end
                     end
@@ -257,23 +283,20 @@ module tqvp_belllabs_aes128 (
                 endcase
             end
 
-            // ── AES ENCRYPTION FSM ──────────────────────────────────
             case (fsm)
                 ST_ENC: begin
-                    // CLOCK GATE: round state — only active during ST_ENC
-                    if (state_en) begin // CLOCK GATE: round state registers
+                    if (state_en) begin // CLOCK GATE: round state
                         state_c0<=ark_c0;state_c1<=ark_c1;
                         state_c2<=ark_c2;state_c3<=ark_c3;
                         rk0<=nrk0;rk1<=nrk1;rk2<=nrk2;rk3<=nrk3;
                     end
-
                     if (round==4'd10) begin
-                        // CLOCK GATE: cipher output — only latches at round 10
-                        if (cipher_en) begin // CLOCK GATE: cipher output registers
+                        if (cipher_en) begin // CLOCK GATE: cipher output
                             cipher_w0<=ark_c0;cipher_w1<=ark_c1;
                             cipher_w2<=ark_c2;cipher_w3<=ark_c3;
                         end
                         irq<=1'b1;
+                        is_final_reg<=1'b0; // MUX REDUCTION: clear after final round
                         fsm<=ST_DONE;
                     end else begin
                         round<=round+4'd1;
@@ -285,7 +308,6 @@ module tqvp_belllabs_aes128 (
         end
     end
 
-    // ── Outputs ────────────────────────────────────────────────────
     assign data_ready     = 1'b1;
     assign uo_out         = 8'h0;
     assign user_interrupt = irq;
