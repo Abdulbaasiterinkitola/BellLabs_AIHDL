@@ -6,7 +6,7 @@
  \----------------------------------------------------------------------------/
  Yosys 0.62+9 (git sha1 1717fa018, clang++ 18.1.3 -fPIC -O3)
 
--- Running command `read_verilog src/aes128/aes128_peripheral.v;           synth -top tqvp_belllabs_aes128;           opt; opt_clean; stat' --
+-- Executing script file `scripts/synth_dp2.ys' --
 
 1. Executing Verilog-2005 frontend: src/aes128/aes128_peripheral.v
 Parsing Verilog input from `src/aes128/aes128_peripheral.v' to AST representation.
@@ -18879,7 +18879,7 @@ ABC: UC Berkeley, ABC 1.01 (compiled Feb  9 2026 11:33:23)
 ABC: abc 01> empty
 ABC: abc 01> source <abc-temp-dir>/abc.script
 ABC: + read_blif <abc-temp-dir>/input.blif 
-ABC: + read_library /tmp/yosys-abc-ibGcDS/stdcells.genlib 
+ABC: + read_library /tmp/yosys-abc-TBce64/stdcells.genlib 
 ABC: + strash 
 ABC: + dretime 
 ABC: + map 
@@ -19013,7 +19013,22 @@ Optimizing module tqvp_belllabs_aes128.
 4. Executing OPT_CLEAN pass (remove unused cells and wires).
 Finding unused cells or wires in module \tqvp_belllabs_aes128..
 
-5. Printing statistics.
+5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\tqvp_belllabs_aes128'.
+Computing hashes of 12303 cells of `\tqvp_belllabs_aes128'.
+Finding duplicate cells in `\tqvp_belllabs_aes128'.
+Removed a total of 0 cells.
+
+6. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \tqvp_belllabs_aes128..
+  Creating internal representation of mux trees.
+  No muxes found in this module.
+Removed 0 multiplexer ports.
+
+7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \tqvp_belllabs_aes128..
+
+8. Printing statistics.
 
 === tqvp_belllabs_aes128 ===
 
@@ -19042,6 +19057,15 @@ Finding unused cells or wires in module \tqvp_belllabs_aes128..
       349   $_XNOR_
       622   $_XOR_
 
-End of script. Logfile hash: 57555615a1, CPU: user 6.67s system 0.21s, MEM: 58.57 MB peak
+9. Executing Verilog backend.
+
+9.1. Executing BMUXMAP pass.
+
+9.2. Executing DEMUXMAP pass.
+Dumping module `\tqvp_belllabs_aes128'.
+
+10. Executing JSON backend.
+
+End of script. Logfile hash: acc0432ad5, CPU: user 17.83s system 0.71s, MEM: 58.31 MB peak
 Yosys 0.62+9 (git sha1 1717fa018, clang++ 18.1.3 -fPIC -O3)
-Time spent: 23% 1x abc (1 sec), 16% 22x opt_expr (1 sec), ...
+Time spent: 17% 22x opt_expr (3 sec), 15% 1x abc (3 sec), ...
