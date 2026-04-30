@@ -133,7 +133,7 @@ module tqvp_belllabs_aes128 (
     reg [31:0] state_c0,state_c1,state_c2,state_c3;
     reg [31:0] rk0,rk1,rk2,rk3;
     
-    // NEW PIPELINE REGISTERS
+    // PIPELINE REGISTERS
     reg [31:0] pipe_c0, pipe_c1, pipe_c2, pipe_c3;
     
     reg [3:0]  round;
@@ -197,64 +197,50 @@ module tqvp_belllabs_aes128 (
             if (fsm==ST_ENC)
                 is_final_reg <= (round == 4'd9); 
 
-            // ORIGINAL MUX LOGIC KEPT INTACT
+            // ── CPU WRITE HANDLER (MUX REDUCTION) ──────────────────
+            // Flattened byte enables into clean if/else structures to prevent
+            // Yosys from inferring cascaded MUX trees.
             if (data_write_n != 2'b11) begin
                 case (address)
                     6'h00: if (key_wr_en) begin
-                        if (data_write_n==2'b10) key_w0<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              key_w0[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   key_w0[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) key_w0 <= data_in;
+                        else if (data_write_n==2'b01) key_w0[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) key_w0[7:0]  <= data_in[7:0];
                     end
                     6'h04: if (key_wr_en) begin
-                        if (data_write_n==2'b10) key_w1<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              key_w1[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   key_w1[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) key_w1 <= data_in;
+                        else if (data_write_n==2'b01) key_w1[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) key_w1[7:0]  <= data_in[7:0];
                     end
                     6'h08: if (key_wr_en) begin
-                        if (data_write_n==2'b10) key_w2<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              key_w2[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   key_w2[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) key_w2 <= data_in;
+                        else if (data_write_n==2'b01) key_w2[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) key_w2[7:0]  <= data_in[7:0];
                     end
                     6'h0C: if (key_wr_en) begin
-                        if (data_write_n==2'b10) key_w3<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              key_w3[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   key_w3[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) key_w3 <= data_in;
+                        else if (data_write_n==2'b01) key_w3[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) key_w3[7:0]  <= data_in[7:0];
                     end
                     6'h10: if (plain_wr_en) begin
-                        if (data_write_n==2'b10) plain_w0<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              plain_w0[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   plain_w0[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) plain_w0 <= data_in;
+                        else if (data_write_n==2'b01) plain_w0[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) plain_w0[7:0]  <= data_in[7:0];
                     end
                     6'h14: if (plain_wr_en) begin
-                        if (data_write_n==2'b10) plain_w1<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              plain_w1[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   plain_w1[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) plain_w1 <= data_in;
+                        else if (data_write_n==2'b01) plain_w1[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) plain_w1[7:0]  <= data_in[7:0];
                     end
                     6'h18: if (plain_wr_en) begin
-                        if (data_write_n==2'b10) plain_w2<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              plain_w2[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   plain_w2[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) plain_w2 <= data_in;
+                        else if (data_write_n==2'b01) plain_w2[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) plain_w2[7:0]  <= data_in[7:0];
                     end
                     6'h1C: if (plain_wr_en) begin
-                        if (data_write_n==2'b10) plain_w3<=data_in;
-                        else begin
-                            if (data_write_n != 2'b11)              plain_w3[7:0]  <=data_in[7:0];
-                            if (data_write_n[1]!=data_write_n[0])   plain_w3[15:8] <=data_in[15:8];
-                        end
+                        if (data_write_n==2'b10) plain_w3 <= data_in;
+                        else if (data_write_n==2'b01) plain_w3[15:0] <= data_in[15:0];
+                        else if (data_write_n==2'b00) plain_w3[7:0]  <= data_in[7:0];
                     end
                     6'h20: begin
                         if (data_in[0]&&(fsm==ST_IDLE||fsm==ST_DONE)) begin
