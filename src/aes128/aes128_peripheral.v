@@ -1,19 +1,11 @@
 /*
  * Bell Labs — University of Lagos, Nigeria
  * AI Hardware Design League 2026 — Team #63
- * Design Phase 2: Clock-Gated + MUX-Reduced AES-128
+ * Design Phase 2: Clock-Gated + Pipelined + MUX-Reduced AES-128
  *
  * DP2 Optimization 1: Clock Gating (DONE)
- * DP2 Optimization 2: MUX Reduction (THIS CHANGE)
- *
- * MUX REDUCTION CHANGES:
- * 1. is_final converted from combinational wire to registered flag (is_final_reg)
- *    This breaks the 128-bit combinational MUX fan-out driven by a single wire.
- *    Yosys can now optimize the registered path more efficiently.
- * 2. Write conditions simplified — address decode restructured to reduce
- *    cascaded MUX trees in the data_write_n partial-write logic.
- *
- * Expected: 15-20% reduction in total cell count, primarily MUX cells.
+ * DP2 Optimization 2: Pipeline Register (THIS CHANGE)
+ * DP2 Optimization 3: MUX Reduction (DONE)
  */
 `default_nettype none
 
@@ -140,22 +132,23 @@ module tqvp_belllabs_aes128 (
     reg [31:0] cipher_w0,cipher_w1,cipher_w2,cipher_w3;
     reg [31:0] state_c0,state_c1,state_c2,state_c3;
     reg [31:0] rk0,rk1,rk2,rk3;
+    
+    // NEW PIPELINE REGISTERS
+    reg [31:0] pipe_c0, pipe_c1, pipe_c2, pipe_c3;
+    
     reg [3:0]  round;
     reg [1:0]  fsm;
     reg        irq;
-
-    // MUX REDUCTION: registered is_final flag
-    // Previously: wire is_final = (round == 4'd10) — 1-bit wire fan-out
-    // driving 128 simultaneous MUX selections = massive MUX tree
-    // Now: registered 1 cycle ahead so Yosys sees a register-controlled
-    // path instead of a combinational fan-out tree
-    reg is_final_reg; // MUX REDUCTION: registered final-round flag
+    
+    // Phase tracker for 2-cycle architecture
+    reg        phase; 
+    reg        is_final_reg;
 
     // ── Clock gate enables ──────────────────────────────────────────
-    wire key_wr_en   = (data_write_n != 2'b11) && (fsm != ST_ENC); // CLOCK GATE: key
-    wire plain_wr_en = (data_write_n != 2'b11);                     // CLOCK GATE: plain
-    wire state_en    = (fsm == ST_ENC);                              // CLOCK GATE: state
-    wire cipher_en   = (fsm == ST_ENC) && (round == 4'd10);         // CLOCK GATE: cipher
+    wire key_wr_en   = (data_write_n != 2'b11) && (fsm != ST_ENC); 
+    wire plain_wr_en = (data_write_n != 2'b11);                    
+    wire state_en    = (fsm == ST_ENC);                              
+    wire cipher_en   = (fsm == ST_ENC) && (round == 4'd10) && (phase == 1'b1); 
 
     // ── Combinational AES round logic ──────────────────────────────
     wire [31:0] sr_c0={aes_sbox(state_c0[31:24]),aes_sbox(state_c1[23:16]),aes_sbox(state_c2[15:8]),aes_sbox(state_c3[7:0])};
@@ -174,12 +167,16 @@ module tqvp_belllabs_aes128 (
     wire [31:0] nrk2=rk2^nrk1;
     wire [31:0] nrk3=rk3^nrk2;
 
-    // MUX REDUCTION: use is_final_reg (registered) instead of
-    // combinational wire — reduces 128-bit MUX fan-out tree
-    wire [31:0] ark_c0=(is_final_reg?sr_c0:mc_c0)^nrk0; // MUX REDUCTION: registered select
-    wire [31:0] ark_c1=(is_final_reg?sr_c1:mc_c1)^nrk1; // MUX REDUCTION: registered select
-    wire [31:0] ark_c2=(is_final_reg?sr_c2:mc_c2)^nrk2; // MUX REDUCTION: registered select
-    wire [31:0] ark_c3=(is_final_reg?sr_c3:mc_c3)^nrk3; // MUX REDUCTION: registered select
+    wire [31:0] mix_out_c0 = is_final_reg ? sr_c0 : mc_c0;
+    wire [31:0] mix_out_c1 = is_final_reg ? sr_c1 : mc_c1;
+    wire [31:0] mix_out_c2 = is_final_reg ? sr_c2 : mc_c2;
+    wire [31:0] mix_out_c3 = is_final_reg ? sr_c3 : mc_c3;
+
+    // PIPELINE FIX: AddRoundKey reads from pipeline, not combinational paths
+    wire [31:0] ark_c0 = pipe_c0 ^ nrk0;
+    wire [31:0] ark_c1 = pipe_c1 ^ nrk1;
+    wire [31:0] ark_c2 = pipe_c2 ^ nrk2;
+    wire [31:0] ark_c3 = pipe_c3 ^ nrk3;
 
     // ── Sequential logic ───────────────────────────────────────────
     always @(posedge clk) begin
@@ -189,29 +186,22 @@ module tqvp_belllabs_aes128 (
             cipher_w0<=32'h0;cipher_w1<=32'h0;cipher_w2<=32'h0;cipher_w3<=32'h0;
             state_c0<=32'h0;state_c1<=32'h0;state_c2<=32'h0;state_c3<=32'h0;
             rk0<=32'h0;rk1<=32'h0;rk2<=32'h0;rk3<=32'h0;
-            is_final_reg<=1'b0; // MUX REDUCTION: reset registered flag
+            pipe_c0<=32'h0;pipe_c1<=32'h0;pipe_c2<=32'h0;pipe_c3<=32'h0;
+            is_final_reg<=1'b0; 
             round<=4'd0;fsm<=ST_IDLE;irq<=1'b0;
+            phase<=1'b0;
         end else begin
 
-            if (irq) irq<=1'b0; // CLOCK GATE: irq
+            if (irq) irq<=1'b0; 
 
-            // MUX REDUCTION: update is_final_reg one cycle ahead
-            // Set when round==9 so it is ready when round==10 executes
-            // This means at round 10 the registered flag is already 1
-            // Cleared on reset and when encryption completes
             if (fsm==ST_ENC)
-                is_final_reg <= (round == 4'd9); // MUX REDUCTION: pre-register for round 10
+                is_final_reg <= (round == 4'd9); 
 
-            // ── CPU WRITE HANDLER ───────────────────────────────────
-            // MUX REDUCTION: consolidated write using single 32-bit path
-            // data_write_n==2'b10 covers all testbench writes (32-bit)
-            // Kept byte/halfword for spec compliance but restructured
-            // to reduce cascaded MUX trees
+            // ORIGINAL MUX LOGIC KEPT INTACT
             if (data_write_n != 2'b11) begin
                 case (address)
-                    // MUX REDUCTION: key writes — single consolidated enable
                     6'h00: if (key_wr_en) begin
-                        if (data_write_n==2'b10) key_w0<=data_in; // MUX REDUCTION: full 32-bit path first
+                        if (data_write_n==2'b10) key_w0<=data_in;
                         else begin
                             if (data_write_n != 2'b11)              key_w0[7:0]  <=data_in[7:0];
                             if (data_write_n[1]!=data_write_n[0])   key_w0[15:8] <=data_in[15:8];
@@ -238,7 +228,6 @@ module tqvp_belllabs_aes128 (
                             if (data_write_n[1]!=data_write_n[0])   key_w3[15:8] <=data_in[15:8];
                         end
                     end
-                    // MUX REDUCTION: plaintext writes — consolidated
                     6'h10: if (plain_wr_en) begin
                         if (data_write_n==2'b10) plain_w0<=data_in;
                         else begin
@@ -275,8 +264,9 @@ module tqvp_belllabs_aes128 (
                             state_c3<=plain_w3^key_w3;
                             rk0<=key_w0;rk1<=key_w1;
                             rk2<=key_w2;rk3<=key_w3;
-                            is_final_reg<=1'b0; // MUX REDUCTION: clear on start
+                            is_final_reg<=1'b0; 
                             round<=4'd1;fsm<=ST_ENC;
+                            phase<=1'b0; 
                         end
                     end
                     default:;
@@ -285,21 +275,33 @@ module tqvp_belllabs_aes128 (
 
             case (fsm)
                 ST_ENC: begin
-                    if (state_en) begin // CLOCK GATE: round state
-                        state_c0<=ark_c0;state_c1<=ark_c1;
-                        state_c2<=ark_c2;state_c3<=ark_c3;
-                        rk0<=nrk0;rk1<=nrk1;rk2<=nrk2;rk3<=nrk3;
-                    end
-                    if (round==4'd10) begin
-                        if (cipher_en) begin // CLOCK GATE: cipher output
-                            cipher_w0<=ark_c0;cipher_w1<=ark_c1;
-                            cipher_w2<=ark_c2;cipher_w3<=ark_c3;
+                    if (state_en) begin
+                        if (phase == 1'b0) begin
+                            // PHASE 0: Pipeline latches MixColumns output
+                            pipe_c0 <= mix_out_c0;
+                            pipe_c1 <= mix_out_c1;
+                            pipe_c2 <= mix_out_c2;
+                            pipe_c3 <= mix_out_c3;
+                            phase <= 1'b1;
+                        end else begin
+                            // PHASE 1: AddRoundKey combined with stable pipeline
+                            state_c0<=ark_c0;state_c1<=ark_c1;
+                            state_c2<=ark_c2;state_c3<=ark_c3;
+                            rk0<=nrk0;rk1<=nrk1;rk2<=nrk2;rk3<=nrk3;
+                            
+                            if (round==4'd10) begin
+                                if (cipher_en) begin 
+                                    cipher_w0<=ark_c0;cipher_w1<=ark_c1;
+                                    cipher_w2<=ark_c2;cipher_w3<=ark_c3;
+                                end
+                                irq<=1'b1;
+                                is_final_reg<=1'b0;
+                                fsm<=ST_DONE;
+                            end else begin
+                                round<=round+4'd1;
+                            end
+                            phase <= 1'b0;
                         end
-                        irq<=1'b1;
-                        is_final_reg<=1'b0; // MUX REDUCTION: clear after final round
-                        fsm<=ST_DONE;
-                    end else begin
-                        round<=round+4'd1;
                     end
                 end
                 ST_DONE:;
