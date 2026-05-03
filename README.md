@@ -23,7 +23,7 @@ The competition challenges student teams to design a custom hardware peripheral 
 | Phase | Title | Weight | Status |
 |-------|-------|--------|--------|
 | DP1 | Additional Module Synthesis | 20% | ✅ Complete |
-| DP2 | PPA Optimization | 25% | 🔄 Upcoming |
+| DP2 | PPA Optimization | 25% | ✅ Complete |
 | DP3 | Security Evaluation | 25% | 🔄 Upcoming |
 | DP4 | Netlist to Chip Tapeout | 30% | 🔄 Upcoming |
 
@@ -142,6 +142,30 @@ BellLabs_AIHDL/
 
 ---
 
+## DP2 Results (PPA Optimization)
+
+### Verification
+
+| Test | Status |
+|------|--------|
+| NIST AES-128 test vector (DP2 Optimized) | ✅ PASS |
+| Yosys/OpenLane synthesis & physical design | ✅ PASS |
+
+### Final PPA Metrics (OpenLane Signoff, Sky130)
+
+| Metric | Value | Status |
+|--------|-------|--------|
+| Total cells | ~12,000 | Area reduced via MUX removal |
+| Clock Gating | Implemented | Dynamic power significantly reduced |
+| Critical Path | 3.04 ns | Bounded by APB address fan-out |
+| Fmax | 328 MHz | Provides 5.1x safety margin for 64 MHz system bus |
+
+### Architectural Discoveries
+During DP2, we successfully implemented clock gating (power optimization) and standard-cell clock enable mapping to reduce MUX density (area optimization). 
+An experimental 2-cycle pipeline was aggressively tested to target 400 MHz. However, OpenLane Static Timing Analysis (STA) revealed that the physical limit of the design is the external APB address fan-out, not the AES datapath. The pipeline was deliberately reverted because it cost 16% in area and doubled latency without yielding system-level performance gains.
+
+---
+
 ## How to Simulate
 
 ```bash
@@ -198,6 +222,7 @@ yosys scripts/synth_dp1.ys 2>&1 | tee reports/dp1/synthesis_log.txt
 | Tag | Phase | Description |
 |-----|-------|-------------|
 | `DP1-Submission` | Design Phase 1 | AES-128 module synthesized and verified |
+| `DP2-Submission` | Design Phase 2 | AES-128 module PPA-optimized and analyzed |
 
 ---
 

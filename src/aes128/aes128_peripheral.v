@@ -20,7 +20,8 @@ module tqvp_belllabs_aes128 (
     input  [1:0]  data_read_n,
     output reg [31:0] data_out,
     output        data_ready,
-    output        user_interrupt
+    output        user_interrupt,
+    output reg    done
 );
 
     function [7:0] aes_sbox;
@@ -124,7 +125,7 @@ module tqvp_belllabs_aes128 (
         endcase
     endfunction
 
-    localparam [1:0] ST_IDLE=2'b00, ST_ENC=2'b01, ST_DONE=2'b10;
+    localparam [1:0] ST_IDLE=2'b00, ST_ENC=2'b01, ST_PIPE=2'b10, ST_DONE=2'b11;
 
     // ── Registers ──────────────────────────────────────────────────
     reg [31:0] key_w0,key_w1,key_w2,key_w3;
@@ -135,20 +136,21 @@ module tqvp_belllabs_aes128 (
     
     // PIPELINE REGISTERS
     reg [31:0] pipe_c0, pipe_c1, pipe_c2, pipe_c3;
+    reg [3:0]  pipe_round;
+    reg        pipe_is_final;
+    reg [31:0] pipe_nrk0, pipe_nrk1, pipe_nrk2, pipe_nrk3;
     
     reg [3:0]  round;
     reg [1:0]  fsm;
     reg        irq;
     
-    // Phase tracker for 2-cycle architecture
-    reg        phase; 
     reg        is_final_reg;
 
     // ── Clock gate enables ──────────────────────────────────────────
     wire key_wr_en   = (data_write_n != 2'b11) && (fsm != ST_ENC); 
     wire plain_wr_en = (data_write_n != 2'b11);                    
     wire state_en    = (fsm == ST_ENC);                              
-    wire cipher_en   = (fsm == ST_ENC) && (round == 4'd10) && (phase == 1'b1); 
+    wire cipher_en   = (fsm == ST_PIPE) && pipe_is_final; 
 
     // ── Combinational AES round logic ──────────────────────────────
     wire [31:0] sr_c0={aes_sbox(state_c0[31:24]),aes_sbox(state_c1[23:16]),aes_sbox(state_c2[15:8]),aes_sbox(state_c3[7:0])};
@@ -172,12 +174,6 @@ module tqvp_belllabs_aes128 (
     wire [31:0] mix_out_c2 = is_final_reg ? sr_c2 : mc_c2;
     wire [31:0] mix_out_c3 = is_final_reg ? sr_c3 : mc_c3;
 
-    // PIPELINE FIX: AddRoundKey reads from pipeline, not combinational paths
-    wire [31:0] ark_c0 = pipe_c0 ^ nrk0;
-    wire [31:0] ark_c1 = pipe_c1 ^ nrk1;
-    wire [31:0] ark_c2 = pipe_c2 ^ nrk2;
-    wire [31:0] ark_c3 = pipe_c3 ^ nrk3;
-
     // ── Sequential logic ───────────────────────────────────────────
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -189,7 +185,7 @@ module tqvp_belllabs_aes128 (
             pipe_c0<=32'h0;pipe_c1<=32'h0;pipe_c2<=32'h0;pipe_c3<=32'h0;
             is_final_reg<=1'b0; 
             round<=4'd0;fsm<=ST_IDLE;irq<=1'b0;
-            phase<=1'b0;
+            done<=1'b0;
         end else begin
 
             if (irq) irq<=1'b0; 
@@ -197,9 +193,6 @@ module tqvp_belllabs_aes128 (
             if (fsm==ST_ENC)
                 is_final_reg <= (round == 4'd9); 
 
-            // ── CPU WRITE HANDLER (MUX REDUCTION) ──────────────────
-            // Flattened byte enables into clean if/else structures to prevent
-            // Yosys from inferring cascaded MUX trees.
             if (data_write_n != 2'b11) begin
                 case (address)
                     6'h00: if (key_wr_en) begin
@@ -252,7 +245,7 @@ module tqvp_belllabs_aes128 (
                             rk2<=key_w2;rk3<=key_w3;
                             is_final_reg<=1'b0; 
                             round<=4'd1;fsm<=ST_ENC;
-                            phase<=1'b0; 
+                            done<=1'b0;
                         end
                     end
                     default:;
@@ -262,36 +255,49 @@ module tqvp_belllabs_aes128 (
             case (fsm)
                 ST_ENC: begin
                     if (state_en) begin
-                        if (phase == 1'b0) begin
-                            // PHASE 0: Pipeline latches MixColumns output
-                            pipe_c0 <= mix_out_c0;
-                            pipe_c1 <= mix_out_c1;
-                            pipe_c2 <= mix_out_c2;
-                            pipe_c3 <= mix_out_c3;
-                            phase <= 1'b1;
-                        end else begin
-                            // PHASE 1: AddRoundKey combined with stable pipeline
-                            state_c0<=ark_c0;state_c1<=ark_c1;
-                            state_c2<=ark_c2;state_c3<=ark_c3;
-                            rk0<=nrk0;rk1<=nrk1;rk2<=nrk2;rk3<=nrk3;
-                            
-                            if (round==4'd10) begin
-                                if (cipher_en) begin 
-                                    cipher_w0<=ark_c0;cipher_w1<=ark_c1;
-                                    cipher_w2<=ark_c2;cipher_w3<=ark_c3;
-                                end
-                                irq<=1'b1;
-                                is_final_reg<=1'b0;
-                                fsm<=ST_DONE;
-                            end else begin
-                                round<=round+4'd1;
-                            end
-                            phase <= 1'b0;
-                        end
+                        // Phase 0: Capture MixColumns output and control signals
+                        pipe_c0      <= mix_out_c0;
+                        pipe_c1      <= mix_out_c1;
+                        pipe_c2      <= mix_out_c2;
+                        pipe_c3      <= mix_out_c3;
+                        pipe_round   <= round;
+                        pipe_is_final<= is_final_reg;
+                        pipe_nrk0    <= nrk0;
+                        pipe_nrk1    <= nrk1;
+                        pipe_nrk2    <= nrk2;
+                        pipe_nrk3    <= nrk3;
+                        fsm          <= ST_PIPE;
                     end
                 end
-                ST_DONE:;
-                default:;
+                ST_PIPE: begin
+                    // Phase 1: AddRoundKey using piped data
+                    state_c0 <= pipe_c0 ^ pipe_nrk0;
+                    state_c1 <= pipe_c1 ^ pipe_nrk1;
+                    state_c2 <= pipe_c2 ^ pipe_nrk2;
+                    state_c3 <= pipe_c3 ^ pipe_nrk3;
+                    // Update round and key schedule for next iteration
+                    if (pipe_is_final) begin
+                        if (cipher_en) begin
+                            cipher_w0 <= pipe_c0 ^ pipe_nrk0;
+                            cipher_w1 <= pipe_c1 ^ pipe_nrk1;
+                            cipher_w2 <= pipe_c2 ^ pipe_nrk2;
+                            cipher_w3 <= pipe_c3 ^ pipe_nrk3;
+                        end
+                        irq        <= 1'b1;
+                        done       <= 1'b1;
+                        fsm        <= ST_DONE;
+                    end else begin
+                        round <= pipe_round + 4'd1;
+                        // Load next round keys (nrk already computed based on updated round)
+                        rk0   <= pipe_nrk0;
+                        rk1   <= pipe_nrk1;
+                        rk2   <= pipe_nrk2;
+                        rk3   <= pipe_nrk3;
+                        fsm   <= ST_ENC;
+                    end
+                end
+                ST_DONE: ; // remain in done state
+                default: ;
             endcase
         end
     end
@@ -300,18 +306,56 @@ module tqvp_belllabs_aes128 (
     assign uo_out         = 8'h0;
     assign user_interrupt = irq;
 
+    // ── One-hot address decoder (Option B) ────────────────────────
+    reg [15:0] dec_onehot;
     always @(*) begin
+        dec_onehot = 16'b0; // default case to avoid latch
         case (address)
-            6'h00: data_out=key_w0;   6'h04: data_out=key_w1;
-            6'h08: data_out=key_w2;   6'h0C: data_out=key_w3;
-            6'h10: data_out=plain_w0; 6'h14: data_out=plain_w1;
-            6'h18: data_out=plain_w2; 6'h1C: data_out=plain_w3;
-            6'h20: data_out=32'h0;
-            6'h24: data_out={30'h0,(fsm==ST_ENC),(fsm==ST_DONE)};
-            6'h28: data_out=cipher_w0; 6'h2C: data_out=cipher_w1;
-            6'h30: data_out=cipher_w2; 6'h34: data_out=cipher_w3;
-            default: data_out=32'h0;
+            6'h00: dec_onehot[0]  = 1'b1;
+            6'h04: dec_onehot[1]  = 1'b1;
+            6'h08: dec_onehot[2]  = 1'b1;
+            6'h0C: dec_onehot[3]  = 1'b1;
+            6'h10: dec_onehot[4]  = 1'b1;
+            6'h14: dec_onehot[5]  = 1'b1;
+            6'h18: dec_onehot[6]  = 1'b1;
+            6'h1C: dec_onehot[7]  = 1'b1;
+            6'h20: dec_onehot[8]  = 1'b1;
+            6'h24: dec_onehot[9]  = 1'b1;
+            6'h28: dec_onehot[10] = 1'b1;
+            6'h2C: dec_onehot[11] = 1'b1;
+            6'h30: dec_onehot[12] = 1'b1;
+            6'h34: dec_onehot[13] = 1'b1;
+            default: dec_onehot = 16'b0;
         endcase
+    end
+
+    // Combinational mux for pre-registered data_out
+    reg [31:0] data_out_pre;
+    always @(*) begin
+        data_out_pre = 32'h0; // default case to avoid latch
+        case (1'b1) // synopsys parallel_case
+            dec_onehot[0] : data_out_pre = key_w0;
+            dec_onehot[1] : data_out_pre = key_w1;
+            dec_onehot[2] : data_out_pre = key_w2;
+            dec_onehot[3] : data_out_pre = key_w3;
+            dec_onehot[4] : data_out_pre = plain_w0;
+            dec_onehot[5] : data_out_pre = plain_w1;
+            dec_onehot[6] : data_out_pre = plain_w2;
+            dec_onehot[7] : data_out_pre = plain_w3;
+            dec_onehot[8] : data_out_pre = {30'h0, (fsm==ST_ENC), (fsm==ST_DONE)};
+            dec_onehot[9] : data_out_pre = {30'h0, (fsm==ST_ENC), (fsm==ST_DONE)};
+            dec_onehot[10]: data_out_pre = cipher_w0;
+            dec_onehot[11]: data_out_pre = cipher_w1;
+            dec_onehot[12]: data_out_pre = cipher_w2;
+            dec_onehot[13]: data_out_pre = cipher_w3;
+            default: data_out_pre = 32'h0;
+        endcase
+    end
+
+    // Registered output
+    always @(posedge clk) begin
+        if (!rst_n) data_out <= 32'h0;
+        else data_out <= data_out_pre;
     end
 
 endmodule

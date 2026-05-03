@@ -26,13 +26,15 @@ module tb_aes128;
     wire [31:0] data_out;
     wire        data_ready;
     wire        user_interrupt;
+    wire        done;
 
     tqvp_belllabs_aes128 dut (
         .clk(clk),.rst_n(rst_n),.ui_in(ui_in),
         .uo_out(uo_out),.address(address),
         .data_in(data_in),.data_write_n(data_write_n),
         .data_read_n(data_read_n),.data_out(data_out),
-        .data_ready(data_ready),.user_interrupt(user_interrupt)
+        .data_ready(data_ready),.user_interrupt(user_interrupt),
+        .done(done)
     );
 
     initial clk=0;
@@ -62,7 +64,8 @@ module tb_aes128;
             @(negedge clk);
             address=addr;
             data_write_n=2'b11; data_read_n=2'b10;
-            @(posedge clk); #1;
+            @(posedge clk); // Wait for address to be registered by the DUT
+            @(posedge clk); #1; // Wait for the registered data_out to be stable
             rdata=data_out;
             data_read_n=2'b11;
         end
@@ -102,14 +105,8 @@ module tb_aes128;
         write32(6'h1C, 32'hccddeeff); // PLAIN_W3
         write32(6'h20, 32'h00000001); // START
 
-        // DP2 UPDATE: Increased wait from 15 to 25 to account for the new 20-cycle pipeline
-        repeat(25) @(posedge clk);
-
-        status=32'h0;
-        for(i=0;i<20;i=i+1) begin
-            read32(6'h24,status);
-            if(status[0]==1'b1) i=99;
-        end
+        // Wait for clear-on-start done pulse
+        @(posedge done);
 
         read32(6'h28,c0); read32(6'h2C,c1);
         read32(6'h30,c2); read32(6'h34,c3);
@@ -141,14 +138,8 @@ module tb_aes128;
         write32(6'h1C, 32'h7393172a); // PLAIN_W3
         write32(6'h20, 32'h00000001); // START
 
-        // DP2 UPDATE: Increased wait from 15 to 25 to account for the new 20-cycle pipeline
-        repeat(25) @(posedge clk);
-
-        status=32'h0;
-        for(i=0;i<20;i=i+1) begin
-            read32(6'h24,status);
-            if(status[0]==1'b1) i=99;
-        end
+        // Wait for clear-on-start done pulse
+        @(posedge done);
 
         read32(6'h28,c0); read32(6'h2C,c1);
         read32(6'h30,c2); read32(6'h34,c3);

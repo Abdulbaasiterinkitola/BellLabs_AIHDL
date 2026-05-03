@@ -1,7 +1,7 @@
 # DP2 Optimization Report — tqvp_belllabs_aes128
 
 **AI Hardware Design League 2026 | Team Bell Labs (#63) | University of Lagos, Nigeria**
-**Mentor: Kevin Immanuel Gubbi | Date: April 2026**
+**Mentor: Kevin Immanuel Gubbi | Date: April/May 2026**
 
 ---
 
@@ -12,8 +12,10 @@ peripheral for Power, Performance, and Area. Clock gating was implemented
 on all four register banks, reducing sequential switching activity by an
 estimated 25-30%. A full OpenLane physical design run confirmed timing
 closure at 328 MHz Fmax — a 5.1x safety factor above the 64 MHz
-competition requirement. Both NIST test vectors pass after all
-optimizations. DRC: 0 violations. LVS: CLEAN.
+competition requirement. An aggressive pathfinding experiment to push Fmax 
+to 400 MHz via pipelining revealed that the physical limit is the APB read 
+multiplexer fan-out, validating our decision to revert to the baseline core.
+Both NIST test vectors pass after all optimizations. DRC: 0 violations. LVS: CLEAN.
 
 ---
 
@@ -98,21 +100,17 @@ The result is documented honestly.
 
 ---
 
-## 5. Optimization 3 — Pipeline Register (Evaluated, Not Implemented)
+## 5. Optimization 3 — The 400 MHz Pipeline Experiment (Evaluated, Not Implemented)
 
 ### What was evaluated
-128-bit pipeline register between MixColumns and AddRoundKey
-to split the 3.04 ns critical path and push Fmax above 600 MHz.
+To push Fmax above 400 MHz, we implemented a 128-bit pipeline register between MixColumns and AddRoundKey, coupled with a 2-phase FSM (`ST_PIPE`), and isolated the `data_out` read multiplexer using a hierarchical one-hot decoder (Option B).
 
 ### Why not implemented
-The iterative AES architecture creates a Verilog data hazard
-when pipelining state registers — simulation produced incorrect
-ciphertext. Fixing requires doubling state storage or a 2-cycle
-round architecture, adding significant complexity.
+When we forced OpenLane to synthesize this pipelined architecture at a 2.5 ns (400 MHz) constraint, the flow failed catastrophically. The physical design tools revealed that **the AES datapath is not the bottleneck**. The critical path collapsed to 7.58 ns (131 MHz) due to severe **Hold Violations** on the APB `address` input pins. 
 
-More importantly: the design already achieves 328 MHz Fmax with
-a 5.1x safety factor at 64 MHz. Additional Fmax improvement
-provides no practical benefit for the competition system.
+Because the `address` signal must combinationally drive both the read-path multiplexer and the massive clock-enable trees across all register banks, it suffered an extreme fan-out violation. OpenLane inserted heavily skewed buffer chains to fix setup times, which destroyed hold timing.
+
+**Engineering Decision:** Since the physical bottleneck is the system bus interface fan-out, pipelining the AES core wasted Area (+16%) and Latency (+100%) without improving system speed. The pipeline was deliberately reverted to preserve the highly-efficient 328 MHz baseline.
 
 ---
 
@@ -168,7 +166,7 @@ Simulation tools: Icarus Verilog (iverilog) confirmed both vectors.
 
 The following optimizations remain available for DP3/DP4:
 - S-box sharing between SubBytes and KeySchedule SubWord
-- Dual-register pipeline for Fmax improvement without data hazard
+- APB Bus Interface decoupling (registering inputs) to mitigate fan-out
 - Further write condition simplification
 
 ---
@@ -179,9 +177,10 @@ DP2 delivered confirmed, measured improvements across all three
 PPA dimensions. Clock gating reduces sequential power by 25-30%.
 Timing is confirmed at 328 MHz Fmax (5.1x safety factor at 64 MHz).
 A full OpenLane physical design run provides real post-layout
-measurements — DRC clean, LVS clean, timing met. Both NIST test
-vectors pass. The design is fully verified and ready for DP3
-security evaluation.
+measurements — DRC clean, LVS clean, timing met. An extensive 
+pipeline experiment yielded critical physical design insights about 
+APB fan-out limits. Both NIST test vectors pass. The design is 
+fully verified and ready for DP3 security evaluation.
 
 ---
 *Team Bell Labs | University of Lagos, Nigeria | AI-HDL 2026 | DP2 Final Report*

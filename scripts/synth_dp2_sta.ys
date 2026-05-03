@@ -11,8 +11,8 @@ read_verilog src/aes128/aes128_peripheral.v
 synth -top tqvp_belllabs_aes128
 
 # Step 3: Technology mapping to sky130_fd_sc_hd
-dfflibmap -liberty /dev/null
-abc -liberty /dev/null
+dfflibmap -liberty /home/abdulbaasit/AI-HDL/AIHDL-2026/tinyqv-full-peripheral-template/runs/RUN_2026.04.07_08.32.01/tmp/synthesis/merged.lib
+abc -liberty /home/abdulbaasit/AI-HDL/AIHDL-2026/tinyqv-full-peripheral-template/runs/RUN_2026.04.07_08.32.01/tmp/synthesis/merged.lib
 
 # Step 4: Optimizations
 opt
