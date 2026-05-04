@@ -1,5 +1,6 @@
 obj_dir/
 *.vcd
+sim_aes128
 runs/
 __pycache__/
 *.pyc

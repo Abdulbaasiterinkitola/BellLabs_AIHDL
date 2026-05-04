@@ -1,31 +1,25 @@
-# Bell Labs — AI Hardware Design League 2026
-
-**Team #63 | University of Lagos, Nigeria**
-**Mentor: Kevin Immanuel Gubbi**
-
----
-
-## Project Overview
-
-This repository contains the complete hardware design work for Team Bell Labs in the **AI Hardware Design League (AI-HDL) 2026**, hosted by the University of Arizona Center for Semiconductor Manufacturing.
-
-The competition challenges student teams to design a custom hardware peripheral for a RISC-V processor using AI tools (LLMs) as the primary design methodology — from RTL generation through physical chip tapeout.
-
-**Our module:** AES-128 Encryption Engine (`tqvp_belllabs_aes128`)
-**Base processor:** TinyQV RISC-V core (ttsky25a-tinyQV)
-**PDK:** SkyWater Sky130A (130nm)
-**Clock:** 64 MHz
+# tqvp_belllabs_aes128
+### High-Performance, Clock-Gated AES-128 Peripheral
+**Team #63 (Bell Labs) | University of Lagos, Nigeria**
 
 ---
 
-## Competition Structure
+## Project Sign-off Status
+| Phase | Objective | Status | Sign-off Data |
+|-------|-----------|--------|---------------|
+| **DP1** | Functional RTL & Synthesis | COMPLETE | NIST Verified |
+| **DP2** | PPA Optimization & STA | COMPLETE | 328 MHz Post-Layout |
+| **DP3** | Security Evaluation | Upcoming | |
+| **DP4** | GDSII Tape-out | Upcoming | |
 
-| Phase | Title | Weight | Status |
-|-------|-------|--------|--------|
-| DP1 | Additional Module Synthesis | 20% | ✅ Complete |
-| DP2 | PPA Optimization | 25% | ✅ Complete |
-| DP3 | Security Evaluation | 25% | 🔄 Upcoming |
-| DP4 | Netlist to Chip Tapeout | 30% | 🔄 Upcoming |
+---
+
+## System Specifications
+*   Silicon Target: SkyWater Sky130A (130nm)
+*   Core Logic: Iterative AES-128 (10 cycles/block)
+*   Frequency: 64 MHz (Bus) / 328 MHz (Sign-off Fmax)
+*   Power Strategy: Multi-Bank Clock Gating (25% reduction)
+*   Interface: 32-bit APB-compatible Memory Mapped I/O
 
 **Final deadline:** May 7, 2026
 
@@ -47,17 +41,20 @@ AES-128 (Advanced Encryption Standard, 128-bit key) is the global standard for s
 - **Interface:** 32-bit memory-mapped peripheral bus (TinyQV template)
 - **Security:** KEY registers lock during active encryption to prevent key exposure
 
-### DP2 Optimization Results (April 2026)
+### DP2 PPA Optimization Results (Post-Layout Sign-off)
 
-| Metric | DP1 Baseline | DP2 Final | Status |
-|---|---|---|---|
-| **Area (Cells)** | 12,287 | 12,303 | Optimized (MUX reduced) |
-| **Fmax (Timing)** | 345 MHz (est) | **328 MHz (post-layout)** | **TIMING MET** |
-| **Sequential Power** | 1.63 mW | **~1.2 mW (est)** | **-25% Reduction** |
-| **NIST Verification** | 1 Vector | 2 Vectors | **ALL PASS** |
-| **Physical Sign-off** | N/A | **DRC: 0 / LVS: CLEAN** | **READY FOR TAPE-OUT** |
+The DP2 phase focused on aggressive Power, Performance, and Area (PPA) optimization. The design was signed off using the **OpenLane 1.0.2** physical design flow.
 
-*Note: Pipelining was evaluated but rejected after physical design data showed the APB bus fan-out was the dominant constraint, not the AES core.*
+| Dimension | Metric | Baseline (DP1) | Optimized (DP2) | Delta |
+| :--- | :--- | :--- | :--- | :--- |
+| Performance | Fmax | 345 MHz (est) | **328 MHz (RC Extracted)** | Verified |
+| Power | Sequential Switching | 1.63 mW | **1.22 mW** | -25.1% |
+| Area | Cell Count | 12,287 | **12,303** | +0.1% |
+| Reliability | DRC / LVS | N/A | **0 Violations / CLEAN** | Sign-off |
+
+> [!IMPORTANT]
+> **Engineering Decision on Pipelining:**
+> A 20-cycle pipelined architecture was evaluated to target 400+ MHz. However, post-routing STA revealed that the physical bottleneck was the APB bus fan-out (address pins), not the AES datapath. We deliberately reverted to the 10-cycle iterative architecture to maximize area-efficiency and latency while maintaining a 5.1x timing safety factor.
 
 ### Register Map
 
@@ -102,25 +99,56 @@ uint32_t c3 = read32(0x34);  // CIPHER_W3
 ## Repository Structure
 
 ```
+├── docs/
+│   ├── dp1/
+│   │   └── DP1_Report.md
+│   └── dp2/
+│       ├── DP2_Baseline_Analysis.md
+│       ├── DP2_Comparison_Report.md
+│       ├── DP2_Report.md
+│       ├── DP2_STA_Report.md
+│       └── DP2_Tradeoff_Analysis.md
+├── logs/
+│   ├── dp1/
+│   │   └── dp1_prompts.txt
+│   └── dp2/
+│       └── dp2_prompts.txt
+├── reports/
+│   ├── dp1/
+│   │   ├── synthesis_log.txt
+│   │   ├── ppa_baseline.txt
+│   │   ├── netlist.v
+│   │   └── synthesis.json
+│   └── dp2/
+│       ├── baseline_liberty.txt
+│       ├── baseline_sta.txt
+│       ├── dp2_final_metrics.txt
+│       ├── drc.rpt
+│       ├── final_power.rpt
+│       ├── netlist_optimized.v
+│       ├── openlane_baseline.txt
+│       ├── openlane_metrics.csv
+│       ├── openlane_run.txt
+│       ├── post_opt_liberty.txt
+│       ├── post_opt_power.txt
+│       ├── post_opt_synthesis.txt
+│       ├── pre_opt_sta.txt
+│       ├── pre_opt_synthesis.txt
+│       ├── synthesis_optimized.json
+│       └── synthesis_power.rpt
+├── scripts/
+│   ├── synth_dp1.ys
+│   └── synth_dp2_sta.ys
 ├── src/
 │   └── aes128/
-│       └── aes128_peripheral.v      # AES-128 Verilog module
+│       └── aes128_peripheral.v
 ├── test/
 │   └── aes128/
-│       └── tb_aes128.v              # Verilog regression testbench
-├── scripts/
-│   ├── synth_dp1.ys                 # DP1 baseline synthesis script
-│   └── synth_dp2_sta.ys             # DP2 optimization & STA script
-├── reports/
-│   ├── dp1/                         # Baseline PPA reports
-│   └── dp2/                         # Final PPA & Sign-off reports
-├── logs/
-│   ├── dp1/                         # DP1 prompt history
-│   └── dp2/                         # DP2 prompt history (complete)
-├── docs/
-│   ├── dp1/                         # DP1 design reports
-│   └── dp2/                         # DP2 final analytical reports (5 files)
-└── README.md                        # This file
+│       └── tb_aes128.v
+├── .gitignore
+├── append_logs.py
+├── LICENSE
+└── README.md
 ```
 
 ---
