@@ -153,8 +153,8 @@ module tqvp_belllabs_aes128 (
     reg is_final_reg; // MUX REDUCTION: registered final-round flag
 
     // ── Clock gate enables ──────────────────────────────────────────
-    wire key_wr_en   = (data_write_n != 2'b11) && (fsm != ST_ENC); // CLOCK GATE: key
-    wire plain_wr_en = (data_write_n != 2'b11);                     // CLOCK GATE: plain
+    wire key_wr_en   = (data_write_n != 2'b11) && (fsm != ST_ENC); // SEC: Lock key during ENC
+    wire plain_wr_en = (data_write_n != 2'b11) && (fsm != ST_ENC); // SEC: Lock plain during ENC
     wire state_en    = (fsm == ST_ENC);                              // CLOCK GATE: state
     wire cipher_en   = (fsm == ST_ENC) && (round == 4'd10);         // CLOCK GATE: cipher
 
