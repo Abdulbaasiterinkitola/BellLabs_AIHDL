@@ -297,8 +297,9 @@ module tqvp_belllabs_aes128 (
 
     always @(*) begin
         case (address)
-            6'h00: data_out=key_w0;   6'h04: data_out=key_w1;
-            6'h08: data_out=key_w2;   6'h0C: data_out=key_w3;
+            // SECURITY: Key registers are write-only to prevent extraction (CWE-1271)
+            6'h00: data_out=32'h0;   6'h04: data_out=32'h0;
+            6'h08: data_out=32'h0;   6'h0C: data_out=32'h0;
             6'h10: data_out=plain_w0; 6'h14: data_out=plain_w1;
             6'h18: data_out=plain_w2; 6'h1C: data_out=plain_w3;
             6'h20: data_out=32'h0;
