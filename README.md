@@ -102,27 +102,24 @@ uint32_t c3 = read32(0x34);  // CIPHER_W3
 ## Repository Structure
 
 ```
-BellLabs_AIHDL/
 ├── src/
 │   └── aes128/
-│       └── aes128_peripheral.v      # AES-128 Verilog module (main deliverable)
+│       └── aes128_peripheral.v      # AES-128 Verilog module
 ├── test/
 │   └── aes128/
-│       └── tb_aes128.v              # Verilog testbench
+│       └── tb_aes128.v              # Verilog regression testbench
 ├── scripts/
-│   └── synth_dp1.ys                 # Yosys synthesis script
+│   ├── synth_dp1.ys                 # DP1 baseline synthesis script
+│   └── synth_dp2_sta.ys             # DP2 optimization & STA script
 ├── reports/
-│   └── dp1/
-│       ├── synthesis_log.txt        # Yosys synthesis output (baseline PPA)
-│       ├── ppa_baseline.txt         # PPA summary
-│       ├── netlist.v                # Synthesized gate-level netlist
-│       └── synthesis.json           # Synthesis JSON report
+│   ├── dp1/                         # Baseline PPA reports
+│   └── dp2/                         # Final PPA & Sign-off reports
 ├── logs/
-│   └── dp1/
-│       └── dp1_prompts.txt          # All LLM prompts and responses (DP1)
+│   ├── dp1/                         # DP1 prompt history
+│   └── dp2/                         # DP2 prompt history (complete)
 ├── docs/
-│   └── dp1/
-│       └── DP1_Report.md            # Full DP1 design report
+│   ├── dp1/                         # DP1 design reports
+│   └── dp2/                         # DP2 final analytical reports (5 files)
 └── README.md                        # This file
 ```
 
@@ -177,8 +174,11 @@ TEST PASSED — AES-128 output matches NIST vector
 ## How to Synthesize
 
 ```bash
-# Run Yosys synthesis (generates reports/dp1/synthesis_log.txt)
+# Run DP1 Baseline Synthesis
 yosys scripts/synth_dp1.ys 2>&1 | tee reports/dp1/synthesis_log.txt
+
+# Run DP2 Optimization & STA Analysis
+yosys scripts/synth_dp2_sta.ys 2>&1 | tee reports/dp2/openlane_run.txt
 ```
 
 ---
