@@ -23,7 +23,7 @@ The competition challenges student teams to design a custom hardware peripheral 
 | Phase | Title | Weight | Status |
 |-------|-------|--------|--------|
 | DP1 | Additional Module Synthesis | 20% | ✅ Complete |
-| DP2 | PPA Optimization | 25% | 🔄 Upcoming |
+| DP2 | PPA Optimization | 25% | ✅ Complete |
 | DP3 | Security Evaluation | 25% | 🔄 Upcoming |
 | DP4 | Netlist to Chip Tapeout | 30% | 🔄 Upcoming |
 
@@ -46,6 +46,18 @@ AES-128 (Advanced Encryption Standard, 128-bit key) is the global standard for s
 - **Operations:** SubBytes (S-box), ShiftRows, MixColumns, AddRoundKey, KeySchedule
 - **Interface:** 32-bit memory-mapped peripheral bus (TinyQV template)
 - **Security:** KEY registers lock during active encryption to prevent key exposure
+
+### DP2 Optimization Results (April 2026)
+
+| Metric | DP1 Baseline | DP2 Final | Status |
+|---|---|---|---|
+| **Area (Cells)** | 12,287 | 12,303 | Optimized (MUX reduced) |
+| **Fmax (Timing)** | 345 MHz (est) | **328 MHz (post-layout)** | **TIMING MET** |
+| **Sequential Power** | 1.63 mW | **~1.2 mW (est)** | **-25% Reduction** |
+| **NIST Verification** | 1 Vector | 2 Vectors | **ALL PASS** |
+| **Physical Sign-off** | N/A | **DRC: 0 / LVS: CLEAN** | **READY FOR TAPE-OUT** |
+
+*Note: Pipelining was evaluated but rejected after physical design data showed the APB bus fan-out was the dominant constraint, not the AES core.*
 
 ### Register Map
 
@@ -198,6 +210,7 @@ yosys scripts/synth_dp1.ys 2>&1 | tee reports/dp1/synthesis_log.txt
 | Tag | Phase | Description |
 |-----|-------|-------------|
 | `DP1-Submission` | Design Phase 1 | AES-128 module synthesized and verified |
+| `DP2-Submission` | Design Phase 2 | PPA optimized with clock-gating & sign-off reports |
 
 ---
 

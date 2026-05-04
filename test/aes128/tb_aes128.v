@@ -102,8 +102,8 @@ module tb_aes128;
         write32(6'h1C, 32'hccddeeff); // PLAIN_W3
         write32(6'h20, 32'h00000001); // START
 
-        // DP2 UPDATE: Increased wait from 15 to 25 to account for the new 20-cycle pipeline
-        repeat(25) @(posedge clk);
+        // Wait for encryption (10 rounds = 10 cycles + some overhead)
+        repeat(15) @(posedge clk);
 
         status=32'h0;
         for(i=0;i<20;i=i+1) begin
@@ -141,8 +141,8 @@ module tb_aes128;
         write32(6'h1C, 32'h7393172a); // PLAIN_W3
         write32(6'h20, 32'h00000001); // START
 
-        // DP2 UPDATE: Increased wait from 15 to 25 to account for the new 20-cycle pipeline
-        repeat(25) @(posedge clk);
+        // Wait for encryption (10 rounds = 10 cycles + some overhead)
+        repeat(15) @(posedge clk);
 
         status=32'h0;
         for(i=0;i<20;i=i+1) begin
