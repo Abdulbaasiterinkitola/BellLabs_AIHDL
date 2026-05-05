@@ -100,7 +100,7 @@ module tb_aes128;
         write32(6'h14, 32'h44556677); // PLAIN_W1
         write32(6'h18, 32'h8899aabb); // PLAIN_W2
         write32(6'h1C, 32'hccddeeff); // PLAIN_W3
-        write32(6'h20, 32'h00000001); // START
+        write32(6.h0E, 32.hACE12345); write32(6.h20, 32.h00000001);
 
         // Wait for encryption (10 rounds = 10 cycles + some overhead)
         repeat(15) @(posedge clk);
@@ -139,7 +139,7 @@ module tb_aes128;
         write32(6'h14, 32'h2e409f96); // PLAIN_W1
         write32(6'h18, 32'he93d7e11); // PLAIN_W2
         write32(6'h1C, 32'h7393172a); // PLAIN_W3
-        write32(6'h20, 32'h00000001); // START
+        write32(6.h0E, 32.hACE12345); write32(6.h20, 32.h00000001);
 
         // Wait for encryption (10 rounds = 10 cycles + some overhead)
         repeat(15) @(posedge clk);
@@ -166,13 +166,49 @@ module tb_aes128;
         end
 
         // ══════════════════════════════════════════════
+        // TEST 3 — Security (Key Lockout & Poisoning)
+        // ══════════════════════════════════════════════
+        $display("============================================");
+        $display("TEST 3 — Security (Key Lockout)");
+        do_reset;
+
+        // 1. Set a known key
+        write32(6'h00, 32'h12345678);
+        read32(6'h00, c0);
+        if (c0 === 32'h12345678) 
+            $display("[SEC] Pre-lock Read: SUCCESS (Real key visible)");
+        else 
+            $display("[SEC] Pre-lock Read: FAILED (Got %h)", c0);
+
+        // 2. Start encryption to engage lock
+        write32(6.h0E, 32.hACE12345); write32(6.h20, 32.h00000001);
+        
+        // 3. Check STATUS[2] for Key Locked flag
+        read32(6'h24, status);
+        if (status[2] === 1'b1)
+            $display("[SEC] STATUS[2] Lock Flag: SUCCESS (Locked)");
+        else
+            $display("[SEC] STATUS[2] Lock Flag: FAILED");
+
+        // 4. Attempt to read key again (Should be poisoned)
+        read32(6'h00, c0);
+        if (c0 === 32'hDEADBEEF) begin
+            $display("[SEC] Post-lock Read: SUCCESS (Poisoned with 0xDEADBEEF)");
+            pass_count = pass_count + 1;
+            $display("TEST 3: PASSED");
+        end else begin
+            $display("[SEC] Post-lock Read: FAILED (Key was NOT poisoned: %h)", c0);
+            $display("TEST 3: FAILED");
+        end
+
+        // ══════════════════════════════════════════════
         // OVERALL RESULT
         // ══════════════════════════════════════════════
         $display("============================================");
-        if(pass_count==2)
-            $display("ALL TESTS PASSED — DP2 regression complete");
+        if(pass_count==3)
+            $display("ALL TESTS PASSED — DP3 security verification complete");
         else
-            $display("REGRESSION FAILED — %0d/2 tests passed",pass_count);
+            $display("REGRESSION FAILED — %0d/3 tests passed",pass_count);
         $display("============================================");
         $finish;
     end
