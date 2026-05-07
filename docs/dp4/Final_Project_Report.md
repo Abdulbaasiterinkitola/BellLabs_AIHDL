@@ -62,7 +62,8 @@ The design was signed off using the OpenLane flow with a strict `CLOCK_PERIOD: 1
 | Metric | Final Value | Sign-off Status |
 | :--- | :--- | :--- |
 | **Final Die Area** | **0.5625 mm²** | Highly optimized for masked AES. |
-| **Operating Frequency** | **64.0 MHz** | Meets system specification. |
+| **System Clock Target** | **64.0 MHz** | Cleanly closed timing at 15.62ns to match TinyQV APB bus spec. |
+| **Maximum Logic Fmax** | **294.1 MHz** | Extracted physical critical path is 3.40ns. |
 | **Total Power** | **52.0 μW** | Exceptionally low power. |
 | **Manufacturing Rules** | **0 Violations** | MAGIC DRC Clean. |
 | **Layout Verification** | **0 Violations** | NETGEN LVS Clean. |

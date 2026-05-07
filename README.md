@@ -119,7 +119,8 @@ The design has been successfully taped out on the **Sky130 (130nm)** process. Th
 | Metric | Result | Engineering Notes |
 | :--- | :--- | :--- |
 | **Final Die Area** | **0.5625 mm²** | Optimized 750μm x 750μm for 0-violation routing. |
-| **Measured Fmax** | **294.1 MHz** | Silicon-verified 3.40ns critical path. |
+| **Maximum Silicon Fmax**| **294.1 MHz** | True physical capability (3.40ns critical path). |
+| **System Clock Target** | **64.0 MHz** | Cleanly closed timing at 15.62ns to match TinyQV APB bus spec. |
 | **Routing Status** | **0 DRC / 0 LVS** | 100% manufacturable GDSII generated. |
 | **Workload Log** | ~48h Detailed Routing | Resolved via 750μm Area Pivot & Density Tuning. |
 
@@ -238,7 +239,7 @@ vvp sim_security
 
 ---
 
-## How to Synthesize
+## How to Synthesize & Route
 
 ```bash
 # Run DP1 Baseline Synthesis
@@ -249,6 +250,9 @@ yosys scripts/synth_dp2_sta.ys 2>&1 | tee reports/dp2/openlane_run.txt
 
 # Run DP3 Security Synthesis
 yosys scripts/synth_dp3.ys 2>&1 | tee reports/dp3/synthesis_results.txt
+
+# Run DP4 Final Physical Design Tape-out (OpenLane)
+./flow.tcl -design . -tag FINAL_64MHZ
 ```
 
 ---
