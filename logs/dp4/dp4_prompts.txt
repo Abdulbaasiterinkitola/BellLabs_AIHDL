@@ -1224,7 +1224,7 @@ DRT_OPT_ITERS: 32 (the hard safety cap).
 Please run the following command in your WSL terminal to launch the final, 64MHz flow. By using a new tag, we guarantee your previous results are left completely intact.
 
 bash
-./flow.tcl -design . -tag FINAL_64MHZ
+./flow.tcl -design . -tag FINAL_SIGN_OFF
 As soon as this finishes (which should be about 45–50 minutes), paste the final [SUCCESS] or completion log here.
 
 Once you give me the green light, we will immediately execute Option B (organizing the files) and write the final DP4 report.
@@ -1240,7 +1240,7 @@ The -tag flag is purely an organizational convenience for OpenLane.
 
 If you run ./flow.tcl -design . without a tag, OpenLane will generate a folder name based on the exact second you pressed enter (for example: runs/RUN_2026.05.07_18.45.10/).
 
-By using -tag FINAL_64MHZ, we are explicitly telling OpenLane to name the output folder runs/FINAL_64MHZ/.
+By using -tag FINAL_SIGN_OFF, we are explicitly telling OpenLane to name the output folder runs/FINAL_SIGN_OFF/.
 
 This simply makes it incredibly easy for us to find the exact folder containing our 64MHz deliverables when the run finishes, and it clearly separates it from your existing FINAL_SUBMISSION (40MHz) folder.
 

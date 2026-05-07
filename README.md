@@ -242,7 +242,7 @@ yosys scripts/synth_dp2_sta.ys 2>&1 | tee reports/dp2/openlane_run.txt
 yosys scripts/synth_dp3.ys 2>&1 | tee reports/dp3/synthesis_results.txt
 
 # Run DP4 Final Physical Design Tape-out (OpenLane)
-./flow.tcl -design . -tag FINAL_64MHZ
+./flow.tcl -design . -tag FINAL_SIGN_OFF
 ```
 
 ---
