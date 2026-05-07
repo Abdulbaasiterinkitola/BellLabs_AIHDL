@@ -17,7 +17,7 @@
 ## System Specifications
 *   Silicon Target: SkyWater Sky130A (130nm)
 *   Core Logic: Iterative AES-128 (10 cycles/block)
-*   Frequency: 64 MHz (Bus) / 328 MHz (Sign-off Fmax)
+*   Frequency: 64 MHz (System) / 294 MHz (Silicon Fmax)
 *   Power Strategy: Multi-Bank Clock Gating (25% reduction) & Boolean Masking
 *   Security Features: 1st-Order Boolean Masking, Key Lockout, Timing Invariance
 *   Interface: 32-bit APB-compatible Memory Mapped I/O
@@ -127,10 +127,10 @@ The design has been successfully taped out on the **Sky130 (130nm)** process. Th
 ### 🧠 Architectural Trade-offs & Lessons Learned
 During the DP4 phase, the design initially hit a "Routing Wall" at a 700μm footprint due to the extreme interconnect density required for **Boolean Masking**. The following strategic decisions were made:
 1.  **Area-Power-Time Balance**: We traded 13% of die area (moving to 750μm) to achieve 100% manufacturability and reduce routing time from 48+ hours to 45 minutes.
-2.  **Timing Closure at 64MHz**: The design successfully closed timing at the strict 64MHz (15.62ns) system requirement while maintaining the complex Boolean Masking logic, proving that security hardening does not preclude high-speed physical convergence when proper placement density limits are applied.
+2.  **Timing Closure at 64MHz**: The design successfully met the 64MHz (15.62ns) system target while maintaining a high-performance 294MHz (3.40ns) silicon Fmax, proving that security hardening on the Sky130 node does not preclude high-speed physical convergence.
 3.  **High-Intensity Routing**: Leveraged the `DRT_OPT_ITERS` limit and `PL_TARGET_DENSITY` tuning to force convergence on a complex, security-hardened netlist.
 
-For full details, see the [Final Physical Design Report](docs/dp4/DP4_Final_Physical_Design_Report.md).
+For full details, see the [Final Project Report](docs/dp4/Final_Project_Report.md).
 
 ---
 
@@ -167,11 +167,7 @@ For full details, see the [Final Physical Design Report](docs/dp4/DP4_Final_Phys
 │   │   ├── DP3_Mitigation_Plan.md
 │   │   └── DP3_Timing_Analysis.md
 │   └── dp4/
-│       └── DP4_Final_Physical_Design_Report.md
-├── gds/
-│   └── tqvp_belllabs_aes128.gds  (Final Manufacturable Layout)
-├── lef/
-│   └── tqvp_belllabs_aes128.lef  (Top-level Macro Definition)
+│       └── Final_Project_Report.md
 ├── logs/
 │   ├── dp1/
 │   │   └── dp1_prompts.txt
@@ -182,8 +178,6 @@ For full details, see the [Final Physical Design Report](docs/dp4/DP4_Final_Phys
 │   └── dp4/
 │       ├── dp4_prompts.txt
 │       └── openlane.log
-├── netlist/
-│   └── tqvp_belllabs_aes128.v    (Gate-Level Netlist)
 ├── reports/
 │   ├── dp1/
 │   │   ├── ppa_baseline.txt
@@ -196,13 +190,9 @@ For full details, see the [Final Physical Design Report](docs/dp4/DP4_Final_Phys
 │   │   ├── synthesis_results.txt
 │   │   └── sta_results.txt
 │   └── dp4/
-│       ├── manufacturability.rpt (0 DRC Proof)
-│       └── metrics.csv           (PPA Final)
-├── scripts/
-│   ├── synth_dp1.ys
-│   ├── synth_dp2_sta.ys
-│   ├── synth_dp3.ys
-│   └── synth_dp3_sta.ys
+│       └── Sign-off_Reports/
+│           ├── manufacturability.rpt (0 DRC Proof)
+│           └── metrics.csv           (PPA Final)
 ├── src/
 │   └── aes128/
 │       └── aes128_peripheral.v

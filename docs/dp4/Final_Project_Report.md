@@ -4,7 +4,7 @@
 **Date:** May 7, 2026
 
 ## 1. Executive Summary
-This report documents the comprehensive 16-week engineering journey from the initial RTL design (DP1) to the final physical tape-out (DP4) of the `tqvp_belllabs_aes128` encryption core. The objective was to design a highly optimized, side-channel hardened AES-128 peripheral compatible with the TinyQV RISC-V SoC APB bus. Through aggressive PPA optimizations and physical design tuning, the final GDSII achieves a **64 MHz** operating frequency, **0.56 mm²** die area, and **0 DRC / 0 LVS** violations on the Sky130 node.
+This report documents the comprehensive 16-week engineering journey from the initial RTL design (DP1) to the final physical tape-out (DP4) of the `tqvp_belllabs_aes128` encryption core. The objective was to design a highly optimized, side-channel hardened AES-128 peripheral compatible with the TinyQV RISC-V SoC APB bus. Through aggressive PPA optimizations and physical design tuning, the final GDSII achieves 100% timing closure at the **64 MHz** system target (with a **294 MHz** silicon Fmax capability), **0.56 mm²** die area, and **0 DRC / 0 LVS** violations on the Sky130 node.
 
 ---
 
